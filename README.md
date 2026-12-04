@@ -1,6 +1,6 @@
 # opencode-phone
 
-OpenCode на самом телефоне: агент в Termux, экран — приложение OpenCode. Сервер слушает только `127.0.0.1`.
+OpenCode на самом телефоне: агент в Termux, экран — приложение OpenCode. Приложение не умеет пару с `localhost`, поэтому скрипт поднимает туннель OpenTunnel до этого же Termux. Порт в локальной сети не открывается.
 
 В Termux с [F-Droid](https://f-droid.org/packages/com.termux/):
 

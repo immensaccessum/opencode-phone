@@ -138,14 +138,18 @@ ensure_loopback_service() {
 }
 
 pair_and_open() {
-  local origin pair_out link code deeplink
-  origin="$1"
-  say "Делаю одноразовую ссылку (живёт 5 минут)."
-  pair_out="$(opencode pair --url "$origin")"
-  link="$(printf '%s\n' "$pair_out" | grep -oE 'https?://[^[:space:]]+/auth/connect/[^[:space:]]+' | head -n 1 || true)"
-  [ -n "$link" ] || die "opencode pair не напечатал ссылку. Вывод был: ${pair_out}"
+  local pair_out link code origin deeplink
+  say "Приложение не подключается к localhost: для него это всегда «чужой компьютер»."
+  say "Открываю туннель OpenTunnel на этот же Termux. Адрес случайный, без пароля сервера в него не войти, порт в локальной сети не открывается."
+  say "Жду адрес. Иногда это занимает около минуты."
+  if ! pair_out="$(opencode pair --remote --yes 2>&1)"; then
+    die "не удалось открыть туннель. Вывод: ${pair_out}"
+  fi
+  link="$(printf '%s\n' "$pair_out" | grep -oE 'https://[^[:space:]]+/auth/connect/[^[:space:]]+' | head -n 1 || true)"
+  [ -n "$link" ] || die "opencode pair не напечатал туннельную ссылку. Вывод был: ${pair_out}"
   code="${link##*/auth/connect/}"
   code="${code%%[$'\r\n']*}"
+  origin="${link%%/auth/connect/*}"
   deeplink="opencode://pair?code=${code}&url=$(urlencode "$origin")"
 
   say "Открываю приложение OpenCode."
@@ -172,9 +176,8 @@ main() {
     open_play_store
     exit 0
   fi
-  local origin
-  origin="$(ensure_loopback_service)"
-  pair_and_open "$origin"
+  ensure_loopback_service >/dev/null
+  pair_and_open
   say "Дальше пиши в приложении. Команды выполняются в Termux, то есть в сети этого телефона."
   say "В следующий раз достаточно снова запустить opencode-phone."
 }
