@@ -1,11 +1,11 @@
 #!/data/data/com.termux/files/usr/bin/bash
 # OpenCode на этом же телефоне.
 # Termux запускает агента, приложение OpenCode только показывает сессию.
-# Сервер слушает 127.0.0.1 и в интернет не выставляется.
+# Сервер слушает 127.0.0.1. Приложение не принимает localhost, поэтому пара идёт через туннель OpenTunnel.
 #
 # Повторный запуск безопасен: ставит недостающее, будит сервер и заново спаривает приложение.
 #
-#   curl -fsSL https://raw.githubusercontent.com/immensaccessum/opencode-phone/main/termux-opencode.sh | bash
+#   pkg update -y && pkg install -y curl ca-certificates && curl -fsSL https://raw.githubusercontent.com/immensaccessum/opencode-phone/main/termux-opencode.sh | bash
 
 set -euo pipefail
 
@@ -54,6 +54,15 @@ require_termux() {
     aarch64|arm64) ;;
     *) die "нужен arm64. Сейчас: $(uname -m)" ;;
   esac
+  local context=""
+  context="$(tr -d '\0' < /proc/self/attr/current 2>/dev/null || true)"
+  case "$context" in
+    *runas_app*)
+      die "это отладочный run-as. Запусти скрипт в окне Termux, иначе Android закроет общую память."
+      ;;
+  esac
+  export TMPDIR="${TMPDIR:-$PREFIX/tmp}"
+  mkdir -p "$TMPDIR"
 }
 
 install_opencode() {
@@ -74,22 +83,29 @@ install_opencode() {
   opencode --version >/dev/null 2>&1 || die "opencode поставился, но не запускается"
 }
 
+storage_ready() {
+  [ -d "$HOME/storage/shared" ] && [ -r "$HOME/storage/shared" ]
+}
+
 allow_shared_storage() {
-  local shared="$HOME/storage/shared"
-  if [ -d "$shared" ]; then
+  local shared="$HOME/storage/shared" i
+  if storage_ready; then
     mkdir -p "$shared/OpenCode"
     say "Общая память уже доступна: $shared/OpenCode"
     return
   fi
   command -v termux-setup-storage >/dev/null 2>&1 || pkg install -y termux-tools
-  say "Сейчас Android спросит доступ к файлам. Нажми «Разрешить»."
+  # Старые симлинки без живого разрешения. Каталог содержит только ссылки, не сами файлы.
+  if [ -d "$HOME/storage" ]; then
+    rm -rf "$HOME/storage"
+  fi
+  say "Сейчас Android спросит доступ к файлам. Нажми «Разрешить» и не уходи из этого окна."
   termux-setup-storage || true
-  local i
-  for i in 1 2 3 4 5 6 7 8 9 10 11 12 13 14 15 16 17 18 19 20; do
-    [ -d "$shared" ] && break
+  for i in $(seq 1 45); do
+    storage_ready && break
     sleep 1
   done
-  if [ -d "$shared" ]; then
+  if storage_ready; then
     mkdir -p "$shared/OpenCode"
     say "Папка для работы: $shared/OpenCode (это общая память телефона)."
   else
@@ -150,15 +166,16 @@ pair_and_open() {
   code="${link##*/auth/connect/}"
   code="${code%%[$'\r\n']*}"
   origin="${link%%/auth/connect/*}"
-  deeplink="opencode://pair?code=${code}&url=$(urlencode "$origin")"
+  deeplink="opencode-ios://pair?code=${code}&url=$(urlencode "$origin")"
 
   say "Открываю приложение OpenCode."
-  if am start -a android.intent.action.VIEW -d "$deeplink" -n "${APP_PACKAGE}/${APP_ACTIVITY}" >/dev/null 2>&1 \
-    || am start -a android.intent.action.VIEW -d "$deeplink" "$APP_PACKAGE" >/dev/null 2>&1; then
-    say "Приложение должно само подключиться к Termux."
-    say "Если осталось окно ввода ссылки, вставь эту (один раз, пока не истекли 5 минут):"
+  # SINGLE_TOP, иначе уже открытое приложение выходит на экран и выбрасывает новую ссылку.
+  if am start -f 0x20000000 -a android.intent.action.VIEW -d "$deeplink" -n "${APP_PACKAGE}/${APP_ACTIVITY}" >/dev/null 2>&1 \
+    || am start -f 0x20000000 -a android.intent.action.VIEW -d "$deeplink" "$APP_PACKAGE" >/dev/null 2>&1; then
+    say "Нажми «Создать пару» один раз. Повтор сожжёт код, и вторая попытка покажет, что он просрочен."
+    say "Если этого окна нет, вставь ссылку ниже один раз. Она живёт 5 минут:"
   else
-    say "Само открыть приложение не получилось. Вставь ссылку в нём вручную:"
+    say "Само открыть приложение не получилось. Вставь ссылку в нём один раз:"
   fi
   say "$link"
   if command -v termux-clipboard-set >/dev/null 2>&1; then
