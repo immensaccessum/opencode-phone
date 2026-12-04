@@ -3,7 +3,7 @@
 # Termux запускает агента, приложение OpenCode только показывает сессию.
 # Сервер слушает 127.0.0.1. Приложение не принимает localhost, поэтому пара идёт через туннель OpenTunnel.
 #
-# Повторный запуск безопасен: ставит недостающее, будит сервер и заново спаривает приложение.
+# Первый запуск ставит OpenCode и создаёт пару. Если туннель уже сохранён, повторный запуск только поднимает сервер.
 #
 #   pkg update -y && pkg install -y curl ca-certificates && curl -fsSL https://raw.githubusercontent.com/immensaccessum/opencode-phone/main/termux-opencode.sh | bash
 
