@@ -193,10 +193,18 @@ main() {
     open_play_store
     exit 0
   fi
+  local current=""
+  current="$(opencode service get 2>/dev/null || true)"
+  if printf '%s' "$current" | grep -q '"route"'; then
+    ensure_loopback_service >/dev/null
+    am start -n "${APP_PACKAGE}/${APP_ACTIVITY}" >/dev/null 2>&1 || true
+    say "Сервер снова запущен, пара в приложении уже есть. Новую создавать не нужно."
+    return
+  fi
   ensure_loopback_service >/dev/null
   pair_and_open
   say "Дальше пиши в приложении. Команды выполняются в Termux, то есть в сети этого телефона."
-  say "В следующий раз достаточно снова запустить opencode-phone."
+  say "После перезагрузки телефона открой Termux и снова запусти opencode-phone."
 }
 
 main "$@"
